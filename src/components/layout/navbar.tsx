@@ -21,8 +21,11 @@ export function Navbar() {
           <a href="#topics" className="transition-colors hover:text-foreground">
             Тақырыптар
           </a>
-          <a href="#stats" className="transition-colors hover:text-foreground">
-            Нәтижелер
+          <a href="#demo" className="transition-colors hover:text-foreground">
+            Сынап көру
+          </a>
+          <a href="#faq" className="transition-colors hover:text-foreground">
+            Сұрақтар
           </a>
         </nav>
 

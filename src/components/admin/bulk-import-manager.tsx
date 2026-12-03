@@ -12,10 +12,20 @@ import {
   Upload,
 } from "lucide-react";
 import type { Subject, Topic } from "@/types/database";
+import { getSectionByTopicTitle } from "@/config/curriculum";
+
+type TestCategory = "topic" | "section" | "unt_variant";
+
+const CATEGORY_LABELS: Record<TestCategory, string> = {
+  topic: "Тақырыптық",
+  section: "Бекіту",
+  unt_variant: "ҰБТ нұсқа",
+};
 
 interface ParsedRow {
   rowNumber: number;
   topicTitle: string;
+  testLabel?: string;
   valid: boolean;
   error?: string;
   payload?: {
@@ -33,6 +43,9 @@ interface ParsedRow {
       option_text: string;
       is_correct: boolean;
     }>;
+    test_title: string;
+    test_category: TestCategory;
+    section_title: string;
   };
 }
 
@@ -49,6 +62,7 @@ export function BulkImportManager({
   const [importing, setImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [attachToTests, setAttachToTests] = useState(true);
 
   const defaultSubjectId = subjects[0]?.id || "";
   const topicBySlug = new Map(topics.map((t) => [t.slug.toLowerCase(), t]));
@@ -70,6 +84,8 @@ export function BulkImportManager({
         option_f: "",
         correct_answers: "A",
         explanation: "Екілік санау жүйесінде тек 0 және 1 цифрлары қолданылады.",
+        test_title: "Компьютер жады — тақырыптық тест",
+        test_category: "topic",
       },
       {
         topic_slug: topics[0]?.slug || "computer-devices",
@@ -86,6 +102,8 @@ export function BulkImportManager({
         option_f: "",
         correct_answers: "A, C, E",
         explanation: "Ішкі жадқа RAM, ROM және Кэш-жад жатады.",
+        test_title: "Компьютер жады — тақырыптық тест",
+        test_category: "topic",
       },
     ];
 
@@ -224,9 +242,35 @@ export function BulkImportManager({
 
       const points = Math.max(1, Math.min(10, Number(raw.points) || 1));
 
+      const catRaw = String(raw.test_category || "topic").trim().toLowerCase();
+      if (catRaw !== "topic" && catRaw !== "section" && catRaw !== "unt_variant") {
+        return {
+          rowNumber,
+          topicTitle: topic.title,
+          valid: false,
+          error: `Қате test_category: "${catRaw}" (topic / section / unt_variant)`,
+        };
+      }
+      const testCategory = catRaw as TestCategory;
+      const testTitleRaw = String(raw.test_title || "").trim();
+      if (!testTitleRaw && testCategory !== "topic") {
+        return {
+          rowNumber,
+          topicTitle: topic.title,
+          valid: false,
+          error: "Бекіту тесті мен ҰБТ нұсқасы үшін test_title міндетті",
+        };
+      }
+      const testTitle = testTitleRaw || `${topic.title} — тақырыптық тест`;
+      const sectionTitle =
+        testCategory === "section"
+          ? String(raw.section_title || "").trim() || getSectionByTopicTitle(topic.title)
+          : "";
+
       return {
         rowNumber,
         topicTitle: topic.title,
+        testLabel: `${CATEGORY_LABELS[testCategory]}: ${testTitle}`,
         valid: true,
         payload: {
           subject_id: defaultSubjectId,
@@ -239,6 +283,9 @@ export function BulkImportManager({
           points,
           is_published: true,
           options,
+          test_title: testTitleRaw,
+          test_category: testCategory,
+          section_title: sectionTitle,
         },
       };
     });
@@ -259,6 +306,7 @@ export function BulkImportManager({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          attachToTests,
           items: validRows.map((r) => r.payload),
         }),
       });
@@ -270,8 +318,14 @@ export function BulkImportManager({
         return;
       }
 
+      const testsInfo = Object.entries(
+        (json.tests || {}) as Record<string, number>
+      )
+        .map(([title, n]) => `«${title}» (+${n})`)
+        .join(", ");
       setImportSuccess(
-        `Сәтті импортталды: ${json.importedCount} сұрақ дерекқорға қосылды!`
+        `Сәтті импортталды: ${json.importedCount} сұрақ.` +
+          (testsInfo ? ` Тестке қосылды: ${testsInfo}` : "")
       );
       setRows([]);
       router.refresh();
@@ -315,7 +369,10 @@ export function BulkImportManager({
           <code className="font-mono">prompt</code>,{" "}
           <code className="font-mono">option_a..option_f</code> және{" "}
           <code className="font-mono">correct_answers</code> бағандары болуы
-          тиіс.
+          тиіс. Сұрақтар бірден тестке түсуі үшін{" "}
+          <code className="font-mono">test_title</code> (тест атауы) және{" "}
+          <code className="font-mono">test_category</code> (topic / section /
+          unt_variant) бағандарын қосыңыз.
         </p>
 
         <label className="mt-5 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground shadow-xs hover:bg-[#233FA5]">
@@ -370,6 +427,15 @@ export function BulkImportManager({
               <p className="text-xs text-muted-foreground">
                 Барлық жарамды сұрақтар біртұтас транзакцияда импортталады
               </p>
+              <label className="mt-2 flex cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+                <input
+                  type="checkbox"
+                  checked={attachToTests}
+                  onChange={(e) => setAttachToTests(e.target.checked)}
+                  className="h-4 w-4 accent-primary"
+                />
+                Сұрақтарды бірден тестке қосу (test_title бағаны бойынша)
+              </label>
             </div>
 
             <button
@@ -389,6 +455,7 @@ export function BulkImportManager({
                 <tr className="border-b border-border bg-muted/60 text-muted-foreground">
                   <th className="px-3 py-2.5">Жол</th>
                   <th className="px-3 py-2.5">Тақырып</th>
+                  <th className="px-3 py-2.5">Тест</th>
                   <th className="px-3 py-2.5">Түрі</th>
                   <th className="px-3 py-2.5">Сұрақ</th>
                   <th className="px-3 py-2.5">Дұрыс жауап</th>
@@ -404,6 +471,9 @@ export function BulkImportManager({
                       #{r.rowNumber}
                     </td>
                     <td className="px-3 py-2.5 font-medium">{r.topicTitle}</td>
+                    <td className="px-3 py-2.5 text-primary">
+                      {attachToTests ? r.testLabel : "—"}
+                    </td>
                     <td className="px-3 py-2.5">
                       {r.payload?.question_type}
                     </td>

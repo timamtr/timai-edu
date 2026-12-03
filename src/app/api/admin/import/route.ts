@@ -15,10 +15,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const { data: importedCount, error } = await guard.supabase.rpc(
-    "admin_bulk_import_questions",
+  const { data, error } = await guard.supabase.rpc(
+    "admin_bulk_import_into_tests",
     {
       p_items: parsed.data.items,
+      p_attach: parsed.data.attachToTests,
     }
   );
 
@@ -26,5 +27,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  return NextResponse.json({ importedCount });
+  const result = (data ?? {}) as {
+    imported?: number;
+    tests?: Record<string, number>;
+  };
+
+  return NextResponse.json({
+    importedCount: result.imported ?? 0,
+    tests: result.tests ?? {},
+  });
 }

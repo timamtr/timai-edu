@@ -80,9 +80,13 @@ export const bulkImportItemSchema = z.object({
   points: z.number().int().min(1).max(10),
   is_published: z.boolean().default(true),
   options: z.array(questionOptionInputSchema).min(2),
+  test_title: z.string().max(200).optional().default(""),
+  test_category: z.enum(["topic", "section", "unt_variant"]).optional().default("topic"),
+  section_title: z.string().max(200).optional().default(""),
 });
 
 export const bulkImportPayloadSchema = z.object({
+  attachToTests: z.boolean().optional().default(true),
   items: z
     .array(bulkImportItemSchema)
     .min(1, "Импорттау үшін сұрақтар жоқ")
